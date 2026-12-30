@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>TaskNova Earn</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;background:#f4f4f6;color:#111}
+.wrap{max-width:480px;margin:auto;padding:16px 16px 96px}
+.card{background:#fff;border-radius:18px;padding:18px;margin:12px 0;box-shadow:0 2px 10px #0001}
+.banner{background:linear-gradient(135deg,#ff7a00,#ff3d00);color:#fff}
+.btn{display:block;width:100%;padding:14px;border:0;border-radius:14px;background:#ff6a00;color:#fff;font-weight:700;font-size:16px;margin:8px 0;cursor:pointer}
+.btn2{background:#111}.btn:disabled{background:#bbb}
+input,select{width:100%;padding:13px;border:1px solid #ddd;border-radius:12px;margin:6px 0;font-size:16px}
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(460px,94%);background:#111;color:#fff;border-radius:28px;display:flex;justify-content:space-around;padding:14px 6px}
+.nav div{cursor:pointer;text-align:center;font-size:13px}.nav .on{color:#ff8a00;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.big{font-size:30px;font-weight:800}.muted{color:#777;font-size:14px}
+.hidden{display:none} .tag{background:#e8f7ee;color:#087f3f;padding:4px 10px;border-radius:20px;font-size:13px}
+</style></head><body>
+<div id="gate" style="position:fixed;inset:0;background:#fff7ed;z-index:99;padding:24px;overflow:auto">
+<h2>📢 আগে ৩টা চ্যানেলে জয়েন করুন</h2>
+<p><a href="https://t.me/INCOMEWORLDGROUP" target="_blank">1. INCOME WORLD GROUP - Join</a></p>
+<p><a href="https://t.me/WhatsAppIncomeBD1" target="_blank">2. WhatsApp Income BD - Join</a></p>
+<p><a href="https://t.me/+BTl7KbY6PSljOWZl" target="_blank">3. TaskNova Official Channel - Join</a></p>
+<button class="btn" onclick="verifyJoin()">✅ Verify</button>
+<p id="vmsg" class="muted"></p></div>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+async function verifyJoin(){
+ const tg=window.Telegram&&Telegram.WebApp;
+ const initData=tg?tg.initData:'';
+ document.getElementById('vmsg').textContent='চেক হচ্ছে...';
+ try{
+  let r=await fetch('/api/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData})});
+  let d=await r.json();
+  if(d.ok){document.getElementById('gate').style.display='none';}
+  else document.getElementById('vmsg').textContent=d.error||'সব চ্যানেলে জয়েন করা হয়নি';
+ }catch(e){document.getElementById('vmsg').textContent='সার্ভার সেটআপ বাকি আছে';}
+}
+</script>
+
+<div class="wrap" id="verify">
+<h2>🎉 TaskNova Earn</h2>
+<div class="card"><h3>অ্যাপে ঢুকতে ৩টা চ্যানেলে জয়েন করুন</h3><p class="muted" id="prog">0/3 জয়েন হয়েছে</p>
+<div id="chans"></div>
+<button class="btn" id="vbtn" disabled onclick="enter()">Verify করুন</button></div>
+</div>
+
+<div class="wrap hidden" id="app">
+<div class="row"><h2 id="logo" onclick="tapLogo()">⚡ TaskNova</h2><div><button onclick="toggleLang()" id="lang">EN</button> 🔔</div></div>
+
+<section id="p-home">
+<div class="card banner"><p>বন্ধুদের সাথে শেয়ার করুন এবং কমিশন আয় করুন</p><div class="big">৳<span class="bal">0</span></div><p>Account Balance</p></div>
+<div class="card"><h3>🎁 Daily Bonus</h3><p>10 টাস্ক = 50 BDT • 50 টাস্ক = 250 BDT • 100 টাস্ক = 1000 BDT</p><p class="muted">সম্পন্ন টাস্ক: <span id="done">0</span></p></div>
+<div id="tasks"></div>
+</section>
+
+<section id="p-team" class="hidden">
+<div class="card"><h3>👥 My Team</h3><p>Team size: <b id="team">0</b></p><p>Total promotion income: <b>৳0</b></p>
+<p>আপনার ইনভাইট কোড</p><div class="big" id="code"></div>
+<p class="muted" id="reflink" style="word-break:break-all"></p>
+<button class="btn" onclick="copyRef()">📋 রেফারেল লিংক কপি করুন</button>
+<p class="muted">বট: @TaskNova_EarnBd_Bot</p></div>
+</section>
+
+<section id="p-wallet" class="hidden">
+<div class="card"><h3>👛 Wallet</h3><div class="big">৳<span class="bal">0</span></div>
+<select id="method"><option value="bKash">bKash (Bangladesh)</option><option value="PayPal">PayPal (All countries)</option><option value="USDT">USDT TRC20 / TRX</option></select>
+<input id="dest" placeholder="bKash নম্বর / PayPal ইমেইল / USDT অ্যাড্রেস">
+<input id="amt" type="number" placeholder="পরিমাণ (সর্বনিম্ন 200 BDT)">
+<button class="btn" onclick="withdraw()">Withdraw Request</button>
+<div id="whist"></div></div>
+</section>
+
+<section id="p-mine" class="hidden">
+<div class="card"><h3 id="uname">👤 Profile</h3><p class="muted" id="uid"></p>
+<p>Balance: <b>৳<span class="bal">0</span></b></p><p>Invite code: <b id="code2"></b></p>
+<p>বট: @TaskNova_EarnBd_Bot</p></div>
+</section>
+
+<section id="p-admin" class="hidden">
+<div class="card"><h3>Admin Panel</h3>
+<p>Pending withdraw: <b id="pend">0</b></p>
+<input id="bonus" type="number" placeholder="ব্যালেন্স যোগ করুন (BDT)">
+<button class="btn" onclick="addBal()">Balance Add</button>
+<h4>চ্যানেল লিংক বদলান</h4><div id="chedit"></div>
+<button class="btn btn2" onclick="saveCh()">Save Channels</button>
+<h4>Withdraw Requests</h4><div id="awhist"></div></div>
+</section>
+</div>
+
+<nav class="nav hidden" id="nav">
+<div onclick="show('home',this)" class="on">🏠<br>Home</div>
+<div onclick="show('team',this)">👥<br>Team</div>
+<div onclick="show('home',this)">⚡</div>
+<div onclick="show('wallet',this)">👛<br>Wallet</div>
+<div onclick="show('mine',this)">👤<br>Mine</div>
+</nav>
+
+<script>
+const $=id=>document.getElementById(id);
+let S=JSON.parse(localStorage.getItem('tn')||'null')||{bal:100,done:0,joined:[],verified:false,code:String(Math.floor(1000000+Math.random()*9000000)),tasksDone:[],wd:[],ch:[['TaskNova Official','https://t.me/tasknova_official'],['TaskNova Earn','https://t.me/tasknova_earn'],['TaskNova Notice','https://t.me/tasknova_notice']]};
+const tg=window.Telegram&&Telegram.WebApp; if(tg){tg.ready();tg.expand();const u=tg.initDataUnsafe&&tg.initDataUnsafe.user;if(u){S.code=String(u.id).slice(-7).padStart(7,'0');$('uname').textContent='👤 '+(u.first_name||'');$('uid').textContent='@'+(u.username||'')+' • ID: '+u.id;}}
+const TASKS=[['YouTube ভিডিও দেখুন + Subscribe',20],['Telegram চ্যানেলে জয়েন করুন',10],['Daily Check-in',5],['কুইজ খেলুন',15]];
+function save(){localStorage.setItem('tn',JSON.stringify(S));render()}
+function render(){
+ document.querySelectorAll('.bal').forEach(e=>e.textContent=S.bal.toFixed(2));
+ $('done').textContent=S.done;$('code').textContent=S.code;$('code2').textContent=S.code;
+ $('reflink').textContent='https://t.me/TaskNova_EarnBd_Bot?start='+S.code;
+ $('chans').innerHTML=S.ch.map((c,i)=>`<div class="row"><p>${i+1}. ${c[0]} ${S.joined.includes(i)?'<span class=tag>Joined ✓</span>':''}</p><button class="btn" style="width:auto;padding:10px 16px" onclick="join(${i})">Join</button></div>`).join('');
+ $('prog').textContent=S.joined.length+'/3 জয়েন হয়েছে';$('vbtn').disabled=S.joined.length<3;
+ $('tasks').innerHTML=TASKS.map((t,i)=>`<div class="card row"><div><b>${t[0]}</b><p class="muted">Reward: ৳${t[1]}</p></div><button class="btn" style="width:auto;padding:10px 14px" ${S.tasksDone.includes(i)?'disabled':''} onclick="task(${i})">${S.tasksDone.includes(i)?'Done ✓':'Start'}</button></div>`).join('');
+ const wh=S.wd.map((w,i)=>`<p>${w.method} • ৳${w.amt} • ${w.dest} • <b>${w.status}</b></p>`).join('')||'<p class=muted>কোনো রিকোয়েস্ট নেই</p>';
+ $('whist').innerHTML=wh;$('pend').textContent=S.wd.filter(w=>w.status=='Pending').length;
+ $('awhist').innerHTML=S.wd.map((w,i)=>`<div class="row"><p>${w.method} ৳${w.amt}<br><small>${w.dest} • ${w.status}</small></p><span><button onclick="decide(${i},1)">✅</button> <button onclick="decide(${i},0)">❌</button></span></div>`).join('')||'নেই';
+ $('chedit').innerHTML=S.ch.map((c,i)=>`<input id="cn${i}" value="${c[0]}"><input id="cl${i}" value="${c[1]}">`).join('');
+ if(S.verified){$('verify').classList.add('hidden');$('app').classList.remove('hidden');$('nav').classList.remove('hidden')}
+}
+function join(i){window.open(S.ch[i][1],'_blank');if(!S.joined.includes(i))S.joined.push(i);save()}
+function enter(){S.verified=true;save();alert('✅ Verification সম্পন্ন!')}
+function show(p,el){['home','team','wallet','mine','admin'].forEach(x=>$('p-'+x).classList.toggle('hidden',x!=p));document.querySelectorAll('.nav div').forEach(d=>d.classList.remove('on'));if(el)el.classList.add('on')}
+function task(i){S.tasksDone.push(i);S.done++;S.bal+=TASKS[i][1];save();alert('🎉 ৳'+TASKS[i][1]+' যোগ হয়েছে')}
+function copyRef(){navigator.clipboard.writeText($('reflink').textContent);alert('কপি হয়েছে')}
+function withdraw(){let a=+$('amt').value,d=$('dest').value.trim(),m=$('method').value;
+ if(a<200)return alert('সর্বনিম্ন 200 BDT');if(a>S.bal)return alert('ব্যালেন্স কম');if(!d)return alert('নম্বর/ইমেইল/অ্যাড্রেস দিন');
+ if(m=='PayPal'&&!d.includes('@'))return alert('সঠিক PayPal ইমেইল দিন');
+ if(m=='USDT'&&!(d.startsWith('T')&&d.length>=30))return alert('সঠিক USDT TRC20 অ্যাড্রেস দিন');
+ S.bal-=a;S.wd.push({method:m,amt:a,dest:d,status:'Pending'});save();alert('✅ Withdraw request পাঠানো হয়েছে')}
+let taps=0,timer;function tapLogo(){taps++;clearTimeout(timer);timer=setTimeout(()=>taps=0,1500);if(taps>=5){taps=0;show('admin')}}
+function addBal(){S.bal+=+$('bonus').value||0;save()}
+function saveCh(){S.ch=S.ch.map((c,i)=>[$('cn'+i).value,$('cl'+i).value]);save();alert('Save হয়েছে')}
+function decide(i,ok){let w=S.wd[i];if(w.status!='Pending')return;w.status=ok?'Paid':'Rejected';if(!ok)S.bal+=w.amt;save()}
+function toggleLang(){alert('BN / EN - শীঘ্রই পুরো English হবে')}
+render();
+</script></body></html>
