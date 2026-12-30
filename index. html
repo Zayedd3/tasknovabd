@@ -1,0 +1,192 @@
+// KajBot: Node.js 18+, কোনো প্যাকেজ লাগে না
+// চালান: BOT_TOKEN=xxx ADMIN_ID=123 node taskbot.js
+const fs = require('fs');
+const TOKEN = process.env.BOT_TOKEN;
+const ADMIN = Number(process.env.ADMIN_ID);
+if (!TOKEN || !ADMIN) throw new Error('BOT_TOKEN ও ADMIN_ID দিন');
+
+const MIN_WITHDRAW = 100;
+const REF_BONUS = 10; // এক লেভেল, বন্ধুর প্রথম কাজ অনুমোদন হলে
+const DAILY = [[5, 20], [10, 50]]; // [দিনের অনুমোদিত কাজ, বোনাস]
+const FILE = 'data.json';
+
+const db = fs.existsSync(FILE)
+  ? JSON.parse(fs.readFileSync(FILE, 'utf8'))
+  : { users: {}, tasks: {}, subs: {}, withdraws: {}, seq: 0 };
+const save = () => {
+  fs.writeFileSync(FILE + '.tmp', JSON.stringify(db, null, 2));
+  fs.renameSync(FILE + '.tmp', FILE);
+};
+
+async function api(method, body) {
+  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json();
+  if (!j.ok) console.error(method, j.description);
+  return j.result;
+}
+const MENU = { keyboard: [['🏠 Home', '📋 কাজ'], ['👥 Team', '💰 Wallet'], ['👤 Mine']], resize_keyboard: true };
+const send = (id, text, reply_markup = MENU) => api('sendMessage', { chat_id: id, text, reply_markup });
+const buttons = rows => ({ inline_keyboard: rows.map(r => r.map(([text, callback_data]) => ({ text, callback_data }))) });
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+const doneToday = id => Object.values(db.subs)
+  .filter(s => s.user === id && s.status === 'ok' && s.day === today()).length;
+
+let botName = '';
+
+async function onMessage(m) {
+  if (m.chat.type !== 'private') return;
+  const id = m.from.id;
+  const text = (m.text || '').trim();
+  let u = db.users[id];
+  if (!u) {
+    const ref = Number(text.split(' ')[1]);
+    u = db.users[id] = { balance: 0, refIncome: 0, ref: db.users[ref] ? ref : null, refPaid: false, claimed: {} };
+    save();
+  }
+
+  if (text.startsWith('/start')) { u.state = null; save(); return send(id, 'স্বাগতম! এখানে কোনো জয়েনিং ফি বা ডিপোজিট নেই।'); }
+
+  // অ্যাডমিন: /addtask টাকা স্লট কাজের বিবরণ
+  if (id === ADMIN && text.startsWith('/addtask')) {
+    const [, reward, slots, ...desc] = text.split(' ');
+    if (!(Number(reward) > 0 && Number.isInteger(Number(slots)) && slots > 0 && desc.length))
+      return send(id, 'লিখুন: /addtask 10 50 দোকানের সাইনবোর্ডের ছবি দিন');
+    const t = ++db.seq;
+    db.tasks[t] = { reward: Number(reward), slots: Number(slots), desc: desc.join(' ') };
+    save();
+    return send(id, `কাজ #${t} যোগ হয়েছে। পেমেন্টের জন্য ${reward * slots} টাকা আলাদা রাখুন।`);
+  }
+
+  if (text === '🏠 Home') {
+    u.state = null; save();
+    const n = doneToday(id);
+    return send(id, `ব্যালেন্স: ${u.balance} BDT\nআজ অনুমোদিত কাজ: ${n}\n` +
+      DAILY.map(([c, b]) => `${c} টি কাজে ${b} BDT বোনাস`).join('\n'),
+      buttons(DAILY.map(([c], i) => [[`${c} টির বোনাস নিন`, `bonus:${i}`]])));
+  }
+  if (text === '📋 কাজ') {
+    u.state = null; save();
+    const list = Object.entries(db.tasks).filter(([t, x]) =>
+      x.slots > 0 && !Object.values(db.subs).some(s => s.user === id && s.task === t && s.status !== 'no'));
+    if (!list.length) return send(id, 'এখন কোনো কাজ নেই।');
+    for (const [t, x] of list.slice(0, 10))
+      await send(id, `#${t} (${x.reward} BDT)\n${x.desc}`, buttons([[['জমা দিন', `do:${t}`]]]));
+    return;
+  }
+  if (text === '👥 Team') {
+    const team = Object.values(db.users).filter(x => x.ref === id).length;
+    return send(id, `টিম: ${team}\nরেফারেল আয়: ${u.refIncome} BDT\nলিংক: https://t.me/${botName}?start=${id}\n` +
+      `বন্ধুর প্রথম কাজ অনুমোদন হলে ${REF_BONUS} BDT পাবেন।`);
+  }
+  if (text === '💰 Wallet') {
+    u.state = null; save();
+    return send(id, `ব্যালেন্স: ${u.balance} BDT\nbKash: ${u.bkash || 'যোগ করা হয়নি'}\nন্যূনতম উইথড্র: ${MIN_WITHDRAW} BDT`,
+      buttons([[['My Card (bKash)', 'card'], ['টাকা তুলুন', 'wd']]]));
+  }
+  if (text === '👤 Mine') return send(id, `আপনার ID: ${id}\nব্যালেন্স: ${u.balance} BDT`);
+
+  if (u.state === 'card') {
+    if (!/^01[3-9]\d{8}$/.test(text)) return send(id, '১১ সংখ্যার সঠিক bKash নম্বর দিন।');
+    u.bkash = text; u.state = null; save();
+    return send(id, 'নম্বর সেভ হয়েছে। কখনো PIN বা OTP দেবেন না।');
+  }
+  if (u.state?.startsWith('do:')) {
+    const task = u.state.slice(3);
+    const t = db.tasks[task];
+    if (!t || t.slots < 1) { u.state = null; save(); return send(id, 'এই কাজের স্লট শেষ।'); }
+    if (!m.photo && !text) return send(id, 'ছবি বা লেখা পাঠান।');
+    const s = ++db.seq;
+    db.subs[s] = { user: id, task, reward: t.reward, status: 'wait' };
+    t.slots--; u.state = null; save();
+    await api('forwardMessage', { chat_id: ADMIN, from_chat_id: id, message_id: m.message_id });
+    await send(ADMIN, `জমা #${s}, কাজ #${task}, ${t.reward} BDT`, buttons([[['✅ অনুমোদন', `ok:${s}`], ['❌ বাতিল', `no:${s}`]]]));
+    return send(id, 'জমা হয়েছে, যাচাই চলছে।');
+  }
+  if (id === ADMIN && u.state?.startsWith('paid:')) {
+    const w = db.withdraws[u.state.slice(5)];
+    if (w?.status !== 'wait' || !text) return;
+    w.status = 'paid'; w.trx = text; u.state = null; save();
+    await send(w.user, `${w.amount} BDT পাঠানো হয়েছে। TrxID: ${text}`);
+    return send(id, 'সম্পন্ন।');
+  }
+  return send(id, 'নিচের মেনু থেকে বেছে নিন।');
+}
+
+async function onButton(q) {
+  const id = q.from.id;
+  const u = db.users[id];
+  const [cmd, arg] = q.data.split(':');
+  await api('answerCallbackQuery', { callback_query_id: q.id });
+  if (!u) return;
+
+  if (cmd === 'do') { u.state = q.data; save(); return send(id, 'প্রমাণ হিসেবে ছবি বা লেখা পাঠান।'); }
+  if (cmd === 'card') { u.state = 'card'; save(); return send(id, 'আপনার bKash নম্বর লিখুন।'); }
+  if (cmd === 'bonus') {
+    const [need, amount] = DAILY[arg];
+    const key = `${today()}:${arg}`;
+    if (u.claimed[key]) return send(id, 'আজ এই বোনাস নেওয়া হয়েছে।');
+    if (doneToday(id) < need) return send(id, `আরও ${need - doneToday(id)} টি কাজ বাকি।`);
+    u.claimed[key] = true; u.balance += amount; save();
+    return send(id, `${amount} BDT বোনাস যোগ হয়েছে।`);
+  }
+  if (cmd === 'wd') {
+    if (!u.bkash) return send(id, 'আগে bKash নম্বর যোগ করুন।');
+    if (u.balance < MIN_WITHDRAW) return send(id, `কমপক্ষে ${MIN_WITHDRAW} BDT লাগবে।`);
+    const w = ++db.seq;
+    db.withdraws[w] = { user: id, amount: u.balance, bkash: u.bkash, status: 'wait' };
+    u.balance = 0; save();
+    await send(ADMIN, `উইথড্র #${w}: ${db.withdraws[w].amount} BDT, bKash ${u.bkash}`,
+      buttons([[['পেমেন্ট করেছি', `paid:${w}`], ['বাতিল', `wno:${w}`]]]));
+    return send(id, 'অনুরোধ পাঠানো হয়েছে।');
+  }
+
+  if (id !== ADMIN) return;
+  if (cmd === 'ok' || cmd === 'no') {
+    const s = db.subs[arg];
+    if (s?.status !== 'wait') return;
+    s.status = cmd;
+    const w = db.users[s.user];
+    if (cmd === 'ok') {
+      s.day = today(); w.balance += s.reward;
+      if (w.ref && !w.refPaid) {
+        const r = db.users[w.ref];
+        r.balance += REF_BONUS; r.refIncome += REF_BONUS; w.refPaid = true;
+      }
+    } else db.tasks[s.task].slots++;
+    save();
+    await send(s.user, cmd === 'ok' ? `কাজ অনুমোদিত, +${s.reward} BDT` : 'আপনার কাজটি বাতিল হয়েছে।');
+    return send(id, 'সম্পন্ন।');
+  }
+  const w = db.withdraws[arg];
+  if (w?.status !== 'wait') return;
+  if (cmd === 'paid') { u.state = q.data; save(); return send(id, 'bKash TrxID লিখুন।'); }
+  if (cmd === 'wno') {
+    w.status = 'no'; db.users[w.user].balance += w.amount; save();
+    await send(w.user, 'উইথড্র বাতিল, টাকা ব্যালেন্সে ফেরত গেছে।');
+    return send(id, 'বাতিল করা হয়েছে।');
+  }
+}
+
+(async () => {
+  botName = (await api('getMe', {})).username;
+  let offset = 0;
+  console.log('চালু হয়েছে');
+  for (;;) {
+    try {
+      const updates = await api('getUpdates', { offset, timeout: 30 }) || [];
+      for (const up of updates) {
+        offset = up.update_id + 1;
+        if (up.message) await onMessage(up.message);
+        if (up.callback_query) await onButton(up.callback_query);
+      }
+      if (!updates.length) await new Promise(r => setTimeout(r, 500));
+    } catch (e) {
+      console.error(e.message);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+})();
